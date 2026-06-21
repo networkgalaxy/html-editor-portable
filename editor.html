@@ -1,0 +1,2039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Portable HTML Editor</title>
+<style>
+  /* ============================================================
+     THEME VARIABLES
+     ============================================================ */
+  :root {
+    --bg:           #1e1e2e;
+    --bg-2:         #181825;
+    --bg-3:         #11111b;
+    --panel:        #252537;
+    --border:       #313244;
+    --text:         #cdd6f4;
+    --text-dim:     #a6adc8;
+    --text-faint:   #6c7086;
+    --accent:       #89b4fa;
+    --accent-2:     #94e2d5;
+    --danger:       #f38ba8;
+    --warn:         #f9e2af;
+    --ok:           #a6e3a1;
+    --sel:          rgba(137,180,250,0.35);
+    --gutter-bg:    #181825;
+    /* syntax */
+    --t-tag:        #f38ba8;
+    --t-attr:       #f9e2af;
+    --t-string:     #a6e3a1;
+    --t-punct:      #89dceb;
+    --t-comment:    #6c7086;
+    --t-entity:     #fab387;
+    --t-doctype:    #cba6f7;
+  }
+  :root.light {
+    --bg:           #ffffff;
+    --bg-2:         #f4f4f6;
+    --bg-3:         #e9e9ef;
+    --panel:        #f7f7fb;
+    --border:       #d7d7e0;
+    --text:         #1f2335;
+    --text-dim:     #4c4f69;
+    --text-faint:   #8c8fa1;
+    --accent:       #1e66f5;
+    --accent-2:     #179299;
+    --danger:       #d20f39;
+    --warn:         #df8e1d;
+    --ok:           #40a02b;
+    --sel:          rgba(30,102,245,0.20);
+    --gutter-bg:    #eeeef3;
+    --t-tag:        #d20f39;
+    --t-attr:       #df8e1d;
+    --t-string:     #40a02b;
+    --t-punct:      #04a5e5;
+    --t-comment:    #9ca0b0;
+    --t-entity:     #fe640b;
+    --t-doctype:    #8839ef;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font-size: 14px;
+  }
+
+  /* ============================================================
+     TOOLBARS
+     ============================================================ */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .toolbar.secondary { background: var(--bg-3); padding: 4px 10px; }
+  .brand {
+    font-weight: 700;
+    letter-spacing: .3px;
+    margin-right: 8px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .brand .logo {
+    width: 22px; height: 22px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border-radius: 6px;
+    display: inline-grid;
+    place-items: center;
+    color: var(--bg-3);
+    font-weight: 900;
+    font-size: 13px;
+  }
+  .sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+  .spacer { flex: 1; }
+
+  button, .btn, select {
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: background .12s, border-color .12s, color .12s;
+    user-select: none;
+  }
+  button:hover, .btn:hover, select:hover { background: var(--bg-3); border-color: var(--accent); }
+  button:active, .btn:active { transform: translateY(1px); }
+  button.primary { background: var(--accent); color: var(--bg-3); border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.icon { padding: 5px 8px; min-width: 32px; justify-content: center; }
+  button.active { background: var(--accent); color: var(--bg-3); border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .fmt button { min-width: 30px; padding: 4px 7px; justify-content: center; font-size: 13px; }
+  label.toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+  label.toggle input { accent-color: var(--accent); cursor: pointer; }
+  input[type="color"] { width: 30px; height: 28px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); cursor: pointer; }
+  .group { display: inline-flex; gap: 3px; align-items: center; }
+
+  /* ============================================================
+     MAIN SPLIT LAYOUT
+     ============================================================ */
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: var(--split, 1fr) 7px 1fr;
+    min-height: 0;
+    position: relative;
+  }
+  main.code-only  { grid-template-columns: 1fr 0 0; }
+  main.preview-only { grid-template-columns: 0 0 1fr; }
+
+  .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+  .pane-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 10px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: .6px;
+    user-select: none;
+  }
+  .pane-head .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .pane-head .right { margin-left: auto; text-transform: none; letter-spacing: 0; }
+
+  /* Splitter */
+  .splitter {
+    background: var(--border);
+    cursor: col-resize;
+    position: relative;
+  }
+  .splitter::after {
+    content: ""; position: absolute; inset: 0 -4px;
+  }
+  .splitter:hover, .splitter.dragging { background: var(--accent); }
+  main.code-only .splitter, main.preview-only .splitter { display: none; }
+
+  /* ============================================================
+     CODE EDITOR (textarea over highlighted <pre>)
+     ============================================================ */
+  .code-pane .editor-area { flex: 1; display: flex; min-height: 0; background: var(--bg); position: relative; }
+  .gutter {
+    flex: 0 0 auto;
+    background: var(--gutter-bg);
+    color: var(--text-faint);
+    text-align: right;
+    padding: 12px 8px 12px 12px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 20px;
+    overflow: hidden;
+    user-select: none;
+    border-right: 1px solid var(--border);
+    white-space: pre;
+  }
+  .editor-wrap { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+  :root { --mono: "SF Mono", "SFMono-Regular", ui-monospace, Consolas, "Liberation Mono", Menlo, monospace; }
+
+  .editor-wrap pre.highlight,
+  .editor-wrap textarea {
+    margin: 0;
+    padding: 12px;
+    border: 0;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 20px;
+    tab-size: 2;
+    -moz-tab-size: 2;
+    white-space: pre;
+    word-wrap: normal;
+    overflow: auto;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .editor-wrap pre.highlight {
+    pointer-events: none;
+    color: var(--text);
+    background: transparent;
+    z-index: 1;
+  }
+  .editor-wrap textarea {
+    color: transparent;
+    background: transparent;
+    caret-color: var(--accent);
+    resize: none;
+    outline: none;
+    z-index: 2;
+    white-space: pre;
+  }
+  .editor-wrap textarea::selection { background: var(--sel); }
+  .editor-wrap textarea::-moz-selection { background: var(--sel); }
+
+  /* syntax token colors */
+  .t-tag     { color: var(--t-tag); }
+  .t-attr    { color: var(--t-attr); }
+  .t-string  { color: var(--t-string); }
+  .t-punct   { color: var(--t-punct); }
+  .t-comment { color: var(--t-comment); font-style: italic; }
+  .t-entity  { color: var(--t-entity); }
+  .t-doctype { color: var(--t-doctype); }
+
+  /* ============================================================
+     PREVIEW
+     ============================================================ */
+  .preview-pane iframe {
+    flex: 1;
+    border: 0;
+    width: 100%;
+    height: 100%;
+    background: #fff;
+  }
+
+  /* ============================================================
+     STATUS BAR
+     ============================================================ */
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 4px 12px;
+    background: var(--bg-2);
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  footer .status-msg { color: var(--accent-2); transition: opacity .3s; }
+  footer .pill { background: var(--bg-3); border: 1px solid var(--border); border-radius: 20px; padding: 1px 9px; }
+  footer .grow { flex: 1; }
+  .dirty-dot { color: var(--warn); font-weight: bold; }
+
+  /* ============================================================
+     FIND & REPLACE
+     ============================================================ */
+  .find-bar {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    background: var(--bg-3);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .find-bar.open { display: flex; }
+  .find-bar input[type="text"] {
+    font-family: inherit; font-size: 13px;
+    color: var(--text); background: var(--panel);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 9px; min-width: 180px;
+  }
+  .find-bar input:focus { outline: none; border-color: var(--accent); }
+  .find-bar .count { color: var(--text-faint); font-size: 12px; min-width: 70px; }
+
+  /* ============================================================
+     RESTORE BAR
+     ============================================================ */
+  .restore-bar {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    background: var(--warn);
+    color: #1a1a1a;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .restore-bar.open { display: flex; }
+  .restore-bar button { background: rgba(0,0,0,.12); border-color: rgba(0,0,0,.2); color: #1a1a1a; }
+  .restore-bar button:hover { background: rgba(0,0,0,.2); }
+
+  /* ============================================================
+     PREVIEW STAGE (responsive widths + dark-mode backdrop)
+     ============================================================ */
+  .preview-stage {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    justify-content: center;
+    background: #fff;
+    transition: background .15s;
+  }
+  .preview-stage.dark { background: #1a1a1a; }
+  .preview-stage iframe {
+    border: 0;
+    width: 100%;
+    height: 100%;
+    background: #fff;
+    box-shadow: none;
+  }
+  .preview-stage.constrained iframe {
+    width: var(--pv-w, 600px);
+    max-width: 100%;
+    box-shadow: 0 0 0 1px var(--border), 0 8px 30px rgba(0,0,0,.25);
+  }
+  .pv-controls { display: inline-flex; gap: 3px; align-items: center; }
+  .pv-controls button { padding: 2px 7px; font-size: 12px; min-width: 28px; }
+  .pv-controls button.active { background: var(--accent); color: var(--bg-3); border-color: var(--accent); }
+
+  /* active matching tag pair, shown behind the transparent textarea text */
+  .tag-active { background: rgba(137,180,250,0.28); border-radius: 2px; box-shadow: 0 0 0 1px rgba(137,180,250,0.45); }
+
+  /* ============================================================
+     MODAL
+     ============================================================ */
+  .modal-backdrop {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.5);
+    z-index: 100;
+    align-items: center; justify-content: center;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-box {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    width: min(560px, 92vw);
+    max-height: 80vh;
+    display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+    overflow: hidden;
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+  }
+  .modal-body { padding: 14px 16px; overflow: auto; }
+  .modal-body .field { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .modal-body label.f { min-width: 110px; color: var(--text-dim); }
+  .modal-body input[type="number"], .modal-body input[type="text"] {
+    font-family: inherit; font-size: 13px; color: var(--text); background: var(--panel);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; width: 100px;
+  }
+  .issue {
+    display: block; width: 100%; text-align: left;
+    padding: 7px 10px; margin-bottom: 6px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 7px;
+    cursor: pointer; font-size: 13px; color: var(--text);
+  }
+  .issue:hover { border-color: var(--accent); }
+  .issue .ln { color: var(--accent); font-family: var(--mono); font-size: 12px; margin-right: 8px; }
+  .issue.ok { color: var(--ok); cursor: default; }
+  .issue.warn-i { border-left: 3px solid var(--warn); }
+  .issue.err-i  { border-left: 3px solid var(--danger); }
+
+  /* ============================================================
+     MISC
+     ============================================================ */
+  .hidden { display: none !important; }
+  ::-webkit-scrollbar { width: 11px; height: 11px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 6px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-faint); }
+  kbd { background: var(--bg-3); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-family: var(--mono); font-size: 11px; }
+</style>
+</head>
+<body>
+
+  <!-- ===== PRIMARY TOOLBAR : file ops + view ===== -->
+  <div class="toolbar">
+    <span class="brand"><span class="logo">&lt;/&gt;</span> HTML&nbsp;Editor</span>
+
+    <div class="group">
+      <button id="btnNew" title="New document (Ctrl+N)">📄 New</button>
+      <button id="btnOpen" title="Open an HTML file (Ctrl+O)">📂 Open</button>
+      <button id="btnSave" class="primary" title="Save to the opened file (Ctrl+S)">💾 Save</button>
+      <button id="btnSaveAs" title="Save As… / choose file">📝 Save As</button>
+      <button id="btnDownload" title="Download current HTML">⬇️ Download</button>
+    </div>
+
+    <span class="sep"></span>
+
+    <div class="group" title="View mode">
+      <button id="viewSplit" class="icon active" title="Split view">⬛⬜</button>
+      <button id="viewCode" class="icon" title="Code only">{ }</button>
+      <button id="viewPreview" class="icon" title="Preview only">👁</button>
+    </div>
+
+    <span class="sep"></span>
+    <button id="btnFormat" title="Beautify / re-indent the HTML">✨ Format</button>
+    <button id="btnFind" title="Find &amp; replace (Ctrl+F)">🔍 Find</button>
+
+    <span class="spacer"></span>
+
+    <label class="toggle" title="When you drag-select text in the preview, the matching code is selected">
+      <input type="checkbox" id="syncSel" checked> Sync selection → code
+    </label>
+    <span class="sep"></span>
+    <button id="btnTheme" class="icon" title="Toggle light / dark theme">🌙</button>
+  </div>
+
+  <!-- ===== SECONDARY TOOLBAR : rich-text formatting (acts on preview) ===== -->
+  <div class="toolbar secondary fmt" id="fmtBar">
+    <div class="group">
+      <button data-cmd="undo" title="Undo (in preview)">↶</button>
+      <button data-cmd="redo" title="Redo (in preview)">↷</button>
+    </div>
+    <span class="sep"></span>
+    <div class="group">
+      <button data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+      <button data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+      <button data-cmd="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+      <button data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+      <button data-cmd="removeFormat" title="Clear formatting">⨯</button>
+    </div>
+    <span class="sep"></span>
+    <select id="blockSel" title="Paragraph format">
+      <option value="">Format…</option>
+      <option value="P">Paragraph</option>
+      <option value="H1">Heading 1</option>
+      <option value="H2">Heading 2</option>
+      <option value="H3">Heading 3</option>
+      <option value="H4">Heading 4</option>
+      <option value="BLOCKQUOTE">Quote</option>
+      <option value="PRE">Preformatted</option>
+    </select>
+    <select id="fontSizeSel" title="Font size">
+      <option value="">Size</option>
+      <option value="1">XS</option>
+      <option value="2">S</option>
+      <option value="3">M</option>
+      <option value="4">L</option>
+      <option value="5">XL</option>
+      <option value="6">XXL</option>
+      <option value="7">Huge</option>
+    </select>
+    <span class="sep"></span>
+    <div class="group">
+      <button data-cmd="insertUnorderedList" title="Bulleted list">• List</button>
+      <button data-cmd="insertOrderedList" title="Numbered list">1. List</button>
+      <button data-cmd="outdent" title="Decrease indent">⇤</button>
+      <button data-cmd="indent" title="Increase indent">⇥</button>
+    </div>
+    <span class="sep"></span>
+    <div class="group">
+      <button data-cmd="justifyLeft" title="Align left">⯇</button>
+      <button data-cmd="justifyCenter" title="Align center">≡</button>
+      <button data-cmd="justifyRight" title="Align right">⯈</button>
+    </div>
+    <span class="sep"></span>
+    <div class="group">
+      <button id="btnLink" title="Insert / edit link">🔗 Link</button>
+      <button id="btnImage" title="Insert image by URL">🖼 Image</button>
+      <button data-cmd="insertHorizontalRule" title="Horizontal rule">— HR</button>
+      <label class="toggle" title="Text color"><input type="color" id="foreColor" value="#e64553"></label>
+      <label class="toggle" title="Highlight color"><input type="color" id="backColor" value="#fff3a3"></label>
+    </div>
+    <span class="spacer"></span>
+    <span style="color:var(--text-faint);font-size:12px;">Rich-text edits the live preview ↔ updates the code</span>
+  </div>
+
+  <!-- ===== INSERT & TOOLS TOOLBAR ===== -->
+  <div class="toolbar secondary" id="toolsBar">
+    <select id="templateSel" title="Start from a template">
+      <option value="">📑 Templates…</option>
+      <option value="blank">Blank document</option>
+      <option value="basic">Basic HTML5 page</option>
+      <option value="newsletter">Newsletter (email)</option>
+      <option value="landing">Landing page</option>
+      <option value="article">Article</option>
+    </select>
+    <select id="blockSelInsert" title="Insert an email-safe content block">
+      <option value="">🧱 Blocks…</option>
+      <option value="button">Button</option>
+      <option value="cols2">Two columns</option>
+      <option value="cols3">Three columns</option>
+      <option value="hero">Hero image</option>
+      <option value="imgtext">Image + text</option>
+      <option value="heading">Heading + text</option>
+      <option value="divider">Divider</option>
+      <option value="spacer">Spacer</option>
+      <option value="social">Social footer</option>
+    </select>
+    <button id="btnTable" title="Insert a table">▦ Table</button>
+    <button id="btnEmbedImg" title="Embed an image file as base64 (keeps the file self-contained)">🖼 Embed image</button>
+    <select id="mergeSel" title="Insert a personalization merge tag">
+      <option value="">🏷 Merge tag…</option>
+      <option value="first_name">{{first_name}}</option>
+      <option value="last_name">{{last_name}}</option>
+      <option value="email">{{email}}</option>
+      <option value="company">{{company}}</option>
+      <option value="current_date">{{current_date}}</option>
+      <option value="unsubscribe_url">{{unsubscribe_url}}</option>
+    </select>
+
+    <span class="sep"></span>
+    <button id="btnInline" title="Inline all CSS rules into style attributes (for email)">🎯 Inline CSS</button>
+    <button id="btnMinify" title="Minify the HTML">🗜 Minify</button>
+    <button id="btnValidate" title="Check for unclosed / mismatched tags">✓ Validate</button>
+    <button id="btnCheckLinks" title="Check links and image alt text">🔗 Check links</button>
+
+    <span class="spacer"></span>
+    <label class="toggle" title="Expand abbreviations like ul>li*3 with Tab"><input type="checkbox" id="optEmmet" checked> Emmet</label>
+    <label class="toggle" title="Auto-insert closing tags and indentation"><input type="checkbox" id="optAutoClose" checked> Auto-tags</label>
+    <label class="toggle" title="Save your work in this browser automatically"><input type="checkbox" id="optAutosave" checked> Autosave</label>
+    <label class="toggle" title="Preview {{merge tags}} with sample data (read-only)"><input type="checkbox" id="mergePreview"> Sample data</label>
+  </div>
+
+  <!-- ===== RESTORE BAR ===== -->
+  <div class="restore-bar" id="restoreBar">
+    <span id="restoreText"></span>
+    <span class="spacer"></span>
+    <button id="restoreYes">Restore</button>
+    <button id="restoreNo">Dismiss</button>
+  </div>
+
+  <!-- ===== FIND & REPLACE ===== -->
+  <div class="find-bar" id="findBar">
+    <input type="text" id="findInput" placeholder="Find…">
+    <input type="text" id="replaceInput" placeholder="Replace with…">
+    <button id="findNext">Find next</button>
+    <button id="replaceOne">Replace</button>
+    <button id="replaceAll">Replace all</button>
+    <label class="toggle"><input type="checkbox" id="findCase"> Match case</label>
+    <span class="count" id="findCount"></span>
+    <span class="spacer"></span>
+    <button id="findClose" class="icon" title="Close (Esc)">✕</button>
+  </div>
+
+  <!-- ===== MAIN SPLIT ===== -->
+  <main id="main">
+    <section class="pane code-pane" id="codePane">
+      <div class="pane-head"><span class="dot"></span> Source code <span class="right" id="langTag">HTML</span></div>
+      <div class="editor-area">
+        <div class="gutter" id="gutter">1</div>
+        <div class="editor-wrap">
+          <pre class="highlight" id="highlight" aria-hidden="true"><code></code></pre>
+          <textarea id="code" spellcheck="false" autocomplete="off" autocapitalize="off"
+            wrap="off" placeholder="Type or paste HTML here, or click 📂 Open to load a file…"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <div class="splitter" id="splitter" title="Drag to resize"></div>
+
+    <section class="pane preview-pane" id="previewPane">
+      <div class="pane-head">
+        <span class="dot" style="background:var(--accent-2)"></span> Live preview
+        <span class="right">
+          <span class="pv-controls" title="Preview width">
+            <button data-w="375" title="Mobile (375px)">📱</button>
+            <button data-w="600" title="Email (600px)">✉️</button>
+            <button data-w="0" class="active" title="Full width">🖥️</button>
+          </span>
+          <button id="pvDark" class="icon" title="Toggle dark-mode backdrop (simulate dark inbox)">🌙</button>
+        </span>
+      </div>
+      <div class="preview-stage" id="previewStage">
+        <iframe id="preview" title="preview"></iframe>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== STATUS BAR ===== -->
+  <footer>
+    <span id="fileName">untitled.html</span>
+    <span id="dirtyFlag" class="dirty-dot hidden" title="Unsaved changes">●</span>
+    <span class="pill" id="cursorPos">Ln 1, Col 1</span>
+    <span class="pill" id="counts">0 chars · 0 lines</span>
+    <span class="grow status-msg" id="statusMsg"></span>
+    <span class="pill" id="saveMode">Save: download</span>
+  </footer>
+
+  <input type="file" id="fileInput" accept=".html,.htm,text/html" class="hidden">
+  <input type="file" id="imgInput" accept="image/*" class="hidden">
+
+  <!-- ===== MODAL ===== -->
+  <div class="modal-backdrop" id="modal">
+    <div class="modal-box">
+      <div class="modal-head"><span id="modalTitle">Title</span><button id="modalClose" class="icon">✕</button></div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ============================================================
+     ELEMENT REFERENCES
+     ============================================================ */
+  const $ = (id) => document.getElementById(id);
+  const code      = $("code");
+  const highlight = $("highlight").querySelector("code");
+  const gutter    = $("gutter");
+  const preview   = $("preview");
+  const main      = $("main");
+  const splitter  = $("splitter");
+  const statusMsg = $("statusMsg");
+  const fileNameEl= $("fileName");
+  const dirtyFlag = $("dirtyFlag");
+  const cursorPos = $("cursorPos");
+  const countsEl  = $("counts");
+  const saveModeEl= $("saveMode");
+
+  const LINE_H = 20; // must match CSS line-height of editor
+
+  /* ============================================================
+     STATE
+     ============================================================ */
+  let fileHandle = null;        // File System Access API handle (if available)
+  let fileName   = "untitled.html";
+  let isDirty    = false;
+  let isFullDoc  = true;        // whether source is a full document or a fragment
+  let suppressPreviewRender = false; // true while GUI edits push code back
+  let previewTimer = null;
+  let lastRenderedCode = null;
+
+  const DEFAULT_DOC =
+`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>My Page</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; line-height: 1.6; color: #222; }
+    h1 { color: #1e66f5; }
+    .card { border: 1px solid #ddd; border-radius: 10px; padding: 1rem 1.25rem; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  </style>
+</head>
+<body>
+  <h1>Hello, world! 👋</h1>
+  <p>This is a <strong>live, editable</strong> preview. Try these:</p>
+  <ul>
+    <li>Edit the code on the left — the preview updates instantly.</li>
+    <li>Click in this preview and type, or select text and use the toolbar to make it <em>bold</em>.</li>
+    <li><b>Drag-select</b> any text here and the matching code gets selected on the left.</li>
+  </ul>
+  <div class="card">
+    <strong>Tip:</strong> Use <kbd>Open</kbd> to load a file, <kbd>Save</kbd> to write it back,
+    and <kbd>Download</kbd> to export a copy.
+  </div>
+</body>
+</html>`;
+
+  /* ============================================================
+     HTML-ESCAPING + SYNTAX HIGHLIGHTER
+     ============================================================ */
+  const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
+  function escapeHtml(s) { return s.replace(/[&<>]/g, (c) => ESC[c]); }
+
+  function highlightText(t) {
+    // colourise entities inside text content
+    let out = "", last = 0, m;
+    const re = /&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g;
+    while ((m = re.exec(t))) {
+      out += escapeHtml(t.slice(last, m.index));
+      out += '<span class="t-entity">' + escapeHtml(m[0]) + "</span>";
+      last = m.index + m[0].length;
+    }
+    return out + escapeHtml(t.slice(last));
+  }
+
+  function highlightAttrs(s) {
+    let out = "", last = 0, m;
+    const re = /([a-zA-Z_:@][\w.:@-]*)(\s*=\s*)?("(?:[^"]*)"|'(?:[^']*)'|[^\s"'=<>`]+)?/g;
+    while ((m = re.exec(s))) {
+      if (m[0] === "") { re.lastIndex++; continue; }
+      out += escapeHtml(s.slice(last, m.index));
+      if (m[1]) out += '<span class="t-attr">' + escapeHtml(m[1]) + "</span>";
+      if (m[2]) out += '<span class="t-punct">' + escapeHtml(m[2]) + "</span>";
+      if (m[3]) {
+        const cls = (m[3][0] === '"' || m[3][0] === "'") ? "t-string" : "t-string";
+        out += '<span class="' + cls + '">' + escapeHtml(m[3]) + "</span>";
+      }
+      last = m.index + m[0].length;
+    }
+    return out + escapeHtml(s.slice(last));
+  }
+
+  function highlightTag(tag) {
+    const m = tag.match(/^(<\/?)([a-zA-Z][\w:-]*)([\s\S]*?)(\/?>)$/);
+    if (!m) return escapeHtml(tag);
+    return '<span class="t-punct">' + escapeHtml(m[1]) + "</span>" +
+           '<span class="t-tag">'   + escapeHtml(m[2]) + "</span>" +
+           highlightAttrs(m[3]) +
+           '<span class="t-punct">' + escapeHtml(m[4]) + "</span>";
+  }
+
+  let activeTagStarts = new Set(); // source offsets of the matching tag pair to highlight
+
+  function highlightHTML(src) {
+    let out = "", last = 0, m;
+    const re = /<!--[\s\S]*?-->|<!DOCTYPE[^>]*>|<\/?[a-zA-Z][^>]*>/gi;
+    while ((m = re.exec(src))) {
+      out += highlightText(src.slice(last, m.index));
+      const tok = m[0];
+      if (tok.startsWith("<!--"))         out += '<span class="t-comment">' + escapeHtml(tok) + "</span>";
+      else if (/^<!DOCTYPE/i.test(tok))   out += '<span class="t-doctype">' + escapeHtml(tok) + "</span>";
+      else {
+        const tagHtml = highlightTag(tok);
+        out += activeTagStarts.has(m.index) ? '<span class="tag-active">' + tagHtml + "</span>" : tagHtml;
+      }
+      last = m.index + tok.length;
+    }
+    out += highlightText(src.slice(last));
+    return out;
+  }
+
+  // Find the tag under the cursor and its matching open/close partner.
+  function updateTagMatch() {
+    const pos = code.selectionStart;
+    if (pos !== code.selectionEnd) { if (activeTagStarts.size) { activeTagStarts = new Set(); refreshHighlight(); } return; }
+    const text = code.value;
+    const tags = [];
+    const re = /<\/?([a-zA-Z][\w:-]*)[^>]*?>/g; let m;
+    while ((m = re.exec(text))) {
+      const name = m[1].toLowerCase();
+      tags.push({ start: m.index, end: re.lastIndex, name,
+        isClose: m[0][1] === "/", selfClose: /\/>\s*$/.test(m[0]) || VOID_TAGS.has(name) });
+    }
+    const stack = [], pair = {};
+    for (const t of tags) {
+      if (t.selfClose) continue;
+      if (!t.isClose) stack.push(t);
+      else for (let k = stack.length - 1; k >= 0; k--) {
+        if (stack[k].name === t.name) { pair[stack[k].start] = t.start; pair[t.start] = stack[k].start; stack.length = k; break; }
+      }
+    }
+    let cur = null;
+    for (const t of tags) if (pos >= t.start && pos <= t.end) { cur = t; break; }
+    const next = new Set();
+    if (cur && pair[cur.start] != null) { next.add(cur.start); next.add(pair[cur.start]); }
+    // only re-render if the set actually changed
+    if (next.size !== activeTagStarts.size || [...next].some((x) => !activeTagStarts.has(x))) {
+      activeTagStarts = next; refreshHighlight();
+    }
+  }
+
+  /* ============================================================
+     EDITOR: highlight, gutter, scroll sync, counters
+     ============================================================ */
+  function refreshHighlight() {
+    // trailing newline keeps the last line visible in <pre>
+    highlight.innerHTML = highlightHTML(code.value) + "\n";
+    updateGutter();
+  }
+
+  function updateGutter() {
+    const lines = code.value.split("\n").length;
+    let s = "";
+    for (let i = 1; i <= lines; i++) s += i + "\n";
+    gutter.textContent = s;
+  }
+
+  function syncScroll() {
+    highlight.parentElement.scrollTop  = code.scrollTop;
+    highlight.parentElement.scrollLeft = code.scrollLeft;
+    gutter.scrollTop = code.scrollTop;
+  }
+
+  function updateCounts() {
+    const v = code.value;
+    countsEl.textContent = v.length + " chars · " + v.split("\n").length + " lines";
+  }
+
+  function updateCursor() {
+    const upto = code.value.slice(0, code.selectionStart);
+    const line = upto.split("\n");
+    cursorPos.textContent = "Ln " + line.length + ", Col " + (line[line.length - 1].length + 1);
+  }
+
+  /* ============================================================
+     PREVIEW RENDERING
+     ============================================================ */
+  function detectFullDoc(src) { return /<html[\s>]/i.test(src) || /<!DOCTYPE/i.test(src); }
+
+  function renderPreview() {
+    if (suppressPreviewRender) return;
+    lastRenderedCode = code.value;
+    isFullDoc = detectFullDoc(code.value);
+    // srcdoc gives us a real document we can make editable.
+    // In "sample data" mode we substitute merge tags for preview only (code stays intact).
+    preview.srcdoc = mergePreviewOn() ? substituteMergeTags(code.value) : code.value;
+  }
+  function mergePreviewOn() { const el = document.getElementById("mergePreview"); return el && el.checked; }
+
+  function scheduleRender(delay) {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderPreview, delay == null ? 350 : delay);
+  }
+
+  // Configure the preview document once it has (re)loaded
+  preview.addEventListener("load", function () {
+    const doc = preview.contentDocument;
+    if (!doc) return;
+    // editable unless we're showing substituted sample data (which would otherwise
+    // get written back into the real code and overwrite the {{merge tags}})
+    try { doc.designMode = mergePreviewOn() ? "off" : "on"; } catch (e) {}
+    // selection-sync: drag-select in preview -> select in code
+    doc.addEventListener("mouseup", onPreviewSelect);
+    doc.addEventListener("keyup", function (e) {
+      // keep code in sync as the user types in the preview
+      if (!e.metaKey && !e.ctrlKey) onPreviewInput();
+    });
+    doc.addEventListener("input", onPreviewInput);
+    // intercept link clicks so navigation doesn't blow away the editor
+    doc.addEventListener("click", function (e) {
+      const a = e.target.closest && e.target.closest("a");
+      if (a) e.preventDefault();
+    });
+  });
+
+  /* ============================================================
+     GUI EDIT -> CODE  (serialize preview DOM back into the editor)
+     ============================================================ */
+  let previewInputTimer = null;
+  function onPreviewInput() {
+    clearTimeout(previewInputTimer);
+    previewInputTimer = setTimeout(serializePreviewToCode, 250);
+  }
+
+  function serializePreviewToCode() {
+    if (mergePreviewOn()) return; // sample-data preview is read-only; don't write substitutions back
+    const doc = preview.contentDocument;
+    if (!doc) return;
+    let html;
+    if (isFullDoc) {
+      const doctype = doc.doctype ? "<!DOCTYPE " + doc.doctype.name + ">\n" : "";
+      html = doctype + doc.documentElement.outerHTML;
+    } else {
+      html = doc.body.innerHTML;
+    }
+    if (html === code.value) return;
+    // Push back into the editor WITHOUT triggering a preview re-render
+    suppressPreviewRender = true;
+    code.value = html;
+    lastRenderedCode = html;
+    refreshHighlight();
+    updateCounts();
+    markDirty(true);
+    scheduleAutosave();
+    suppressPreviewRender = false;
+  }
+
+  /* ============================================================
+     SELECTION SYNC : preview text -> code selection
+     Strategy: compare the *non-whitespace* visible text of the source
+     with the preview's non-whitespace text. Whitespace & tags are
+     ignored, which makes the mapping robust against formatting.
+     ============================================================ */
+  const decoder = document.createElement("textarea");
+  function decodeEntity(ent) { decoder.innerHTML = ent; return decoder.value; }
+
+  const SKIP_CONTENT = new Set(["script", "style", "head", "title", "noscript"]);
+
+  // Build: non-whitespace visible string + per-char source start/end indices.
+  function buildVisibleMap(src) {
+    const chars = [], mapStart = [], mapEnd = [];
+    let i = 0; const n = src.length;
+    while (i < n) {
+      const ch = src[i];
+      if (ch === "<") {
+        if (src.startsWith("<!--", i)) { const e = src.indexOf("-->", i + 4); i = e < 0 ? n : e + 3; continue; }
+        const tm = /^<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)/.exec(src.slice(i, i + 60));
+        let gt = src.indexOf(">", i); if (gt < 0) gt = n - 1;
+        const name = tm ? tm[2].toLowerCase() : "";
+        const closing = tm ? tm[1] === "/" : false;
+        i = gt + 1;
+        if (!closing && SKIP_CONTENT.has(name)) {
+          const rest = src.slice(i);
+          const cm = new RegExp("</\\s*" + name + "\\s*>", "i").exec(rest);
+          i = cm ? i + cm.index + cm[0].length : n;
+        }
+        continue;
+      }
+      if (ch === "&") {
+        const semi = src.indexOf(";", i);
+        if (semi > 0 && semi - i <= 10) {
+          const dec = decodeEntity(src.slice(i, semi + 1));
+          for (const c of dec) if (!/\s/.test(c)) { chars.push(c); mapStart.push(i); mapEnd.push(semi + 1); }
+          i = semi + 1; continue;
+        }
+      }
+      if (!/\s/.test(ch)) { chars.push(ch); mapStart.push(i); mapEnd.push(i + 1); }
+      i++;
+    }
+    return { text: chars.join(""), mapStart, mapEnd };
+  }
+
+  // Count non-whitespace chars from the start of `root` up to (node, offset),
+  // skipping invisible elements. Returns -1 if the point wasn't reached.
+  function countNonWsBefore(root, node, offset) {
+    let count = 0, done = false;
+    (function walk(n) {
+      if (done) return;
+      if (n === node) {
+        if (n.nodeType === Node.TEXT_NODE) {
+          count += n.data.slice(0, offset).replace(/\s/g, "").length;
+        } else {
+          for (let k = 0; k < offset && k < n.childNodes.length; k++) { walk(n.childNodes[k]); if (done) return; }
+        }
+        done = true; return;
+      }
+      if (n.nodeType === Node.ELEMENT_NODE && SKIP_CONTENT.has(n.tagName.toLowerCase())) return;
+      if (n.nodeType === Node.TEXT_NODE) { count += n.data.replace(/\s/g, "").length; return; }
+      for (let k = 0; k < n.childNodes.length; k++) { walk(n.childNodes[k]); if (done) return; }
+    })(root);
+    return done ? count : -1;
+  }
+
+  function onPreviewSelect() {
+    if (!$("syncSel").checked) return;
+    const doc = preview.contentDocument;
+    const sel = doc.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return; // a plain click -> stay in preview to edit
+    const selText = sel.toString().replace(/\s/g, "");
+    if (!selText) return;
+
+    const r = sel.getRangeAt(0);
+    const startK = countNonWsBefore(doc.body, r.startContainer, r.startOffset);
+    if (startK < 0) return;
+    const endK = startK + selText.length;
+
+    const vm = buildVisibleMap(code.value);
+    if (startK >= vm.mapStart.length || endK > vm.mapEnd.length) {
+      // fall back to a simple text search
+      return fallbackSearchSelect(sel.toString());
+    }
+    // sanity check the substring matches; if not, fall back
+    if (vm.text.substr(startK, selText.length) !== selText) {
+      return fallbackSearchSelect(sel.toString());
+    }
+    const srcStart = vm.mapStart[startK];
+    const srcEnd   = vm.mapEnd[endK - 1];
+    selectInCode(srcStart, srcEnd);
+  }
+
+  function fallbackSearchSelect(text) {
+    const t = text.trim();
+    if (!t) return;
+    const idx = code.value.indexOf(t);
+    if (idx >= 0) selectInCode(idx, idx + t.length);
+    else flashStatus("Couldn't locate that selection in the code", true);
+  }
+
+  function selectInCode(start, end) {
+    code.focus();
+    code.setSelectionRange(start, end);
+    // scroll the selection into view
+    const line = code.value.slice(0, start).split("\n").length - 1;
+    const target = line * LINE_H;
+    if (target < code.scrollTop || target > code.scrollTop + code.clientHeight - LINE_H * 3) {
+      code.scrollTop = Math.max(0, target - code.clientHeight / 2);
+    }
+    syncScroll();
+    updateCursor();
+    flashStatus("Selected matching code");
+  }
+
+  /* ============================================================
+     RICH-TEXT TOOLBAR  (operates on the preview document)
+     ============================================================ */
+  function execPreview(cmd, value) {
+    const win = preview.contentWindow, doc = preview.contentDocument;
+    if (!win || !doc) return false;
+    win.focus();
+    // colour commands need CSS styling so they target the selection, not the block
+    try { doc.execCommand("styleWithCSS", false, /color/i.test(cmd)); } catch (e) {}
+    let ok = false;
+    try { ok = doc.execCommand(cmd, false, value == null ? undefined : value); } catch (e) { ok = false; }
+    serializePreviewToCode();
+    return ok;
+  }
+
+  // Toolbar buttons that map directly to execCommand
+  document.querySelectorAll("#fmtBar [data-cmd]").forEach((btn) => {
+    btn.tabIndex = -1;
+    btn.addEventListener("mousedown", (e) => e.preventDefault()); // keep preview selection
+    btn.addEventListener("click", () => execPreview(btn.dataset.cmd));
+  });
+
+  $("blockSel").addEventListener("change", function () {
+    if (this.value) execPreview("formatBlock", this.value);
+    this.selectedIndex = 0;
+  });
+  $("fontSizeSel").addEventListener("change", function () {
+    if (this.value) execPreview("fontSize", this.value);
+    this.selectedIndex = 0;
+  });
+  $("foreColor").addEventListener("mousedown", () => preview.contentWindow && preview.contentWindow.focus());
+  $("foreColor").addEventListener("input", function () { execPreview("foreColor", this.value); });
+  $("backColor").addEventListener("mousedown", () => preview.contentWindow && preview.contentWindow.focus());
+  $("backColor").addEventListener("input", function () { if (!execPreview("hiliteColor", this.value)) execPreview("backColor", this.value); });
+
+  $("btnLink").addEventListener("mousedown", (e) => e.preventDefault());
+  $("btnLink").addEventListener("click", function () {
+    const url = prompt("Link URL:", "https://");
+    if (url) execPreview("createLink", url);
+  });
+  $("btnImage").addEventListener("mousedown", (e) => e.preventDefault());
+  $("btnImage").addEventListener("click", function () {
+    const url = prompt("Image URL:");
+    if (url) execPreview("insertImage", url);
+  });
+
+  /* ============================================================
+     FILE OPERATIONS : open / save / save-as / download / new
+     ============================================================ */
+  const hasFS = "showOpenFilePicker" in window;
+  saveModeEl.textContent = hasFS ? "Save: to file" : "Save: download";
+  saveModeEl.title = hasFS
+    ? "Your browser supports saving directly back to the opened file."
+    : "Direct file-save isn't available in this browser; Save will download instead.";
+
+  async function openFile() {
+    if (hasFS) {
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          types: [{ description: "HTML", accept: { "text/html": [".html", ".htm"] } }],
+        });
+        const file = await handle.getFile();
+        const text = await file.text();
+        fileHandle = handle;
+        loadContent(text, file.name);
+      } catch (e) { if (e.name !== "AbortError") flashStatus("Open cancelled or failed", true); }
+    } else {
+      $("fileInput").click();
+    }
+  }
+
+  $("fileInput").addEventListener("change", function (e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => { fileHandle = null; loadContent(reader.result, file.name); };
+    reader.readAsText(file);
+    e.target.value = "";
+  });
+
+  function loadContent(text, name) {
+    code.value = text;
+    fileName = name || "untitled.html";
+    fileNameEl.textContent = fileName;
+    refreshHighlight();
+    updateCounts();
+    updateCursor();
+    renderPreview();
+    markDirty(false);
+    flashStatus("Opened " + fileName);
+  }
+
+  async function saveFile() {
+    if (hasFS && fileHandle) {
+      try {
+        const w = await fileHandle.createWritable();
+        await w.write(code.value);
+        await w.close();
+        markDirty(false);
+        flashStatus("Saved to " + fileName);
+      } catch (e) { flashStatus("Save failed: " + e.message, true); }
+    } else if (hasFS) {
+      await saveAs();
+    } else {
+      downloadFile();
+      flashStatus("Downloaded (direct save unsupported here)");
+    }
+  }
+
+  async function saveAs() {
+    if (hasFS) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: fileName,
+          types: [{ description: "HTML", accept: { "text/html": [".html", ".htm"] } }],
+        });
+        const w = await handle.createWritable();
+        await w.write(code.value);
+        await w.close();
+        fileHandle = handle;
+        fileName = handle.name;
+        fileNameEl.textContent = fileName;
+        markDirty(false);
+        flashStatus("Saved as " + fileName);
+      } catch (e) { if (e.name !== "AbortError") flashStatus("Save As failed: " + e.message, true); }
+    } else {
+      downloadFile();
+    }
+  }
+
+  function downloadFile() {
+    const blob = new Blob([code.value], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName || "document.html";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    flashStatus("Downloaded " + a.download);
+  }
+
+  function newDocument() {
+    if (isDirty && !confirm("Discard unsaved changes and start a new document?")) return;
+    fileHandle = null;
+    loadContent(DEFAULT_DOC, "untitled.html");
+    flashStatus("New document");
+  }
+
+  /* ============================================================
+     BEAUTIFY / FORMAT
+     ============================================================ */
+  const VOID_TAGS = new Set(["area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"]);
+  const RAW_TAGS  = new Set(["pre","textarea","script","style"]);
+  // Inline elements flow on the same line as their text; everything else is "block".
+  const INLINE    = new Set(["a","abbr","b","bdi","bdo","br","cite","code","data","dfn","em","i","kbd","mark","q","rp","rt","ruby","s","samp","small","span","strong","sub","sup","time","u","var","wbr","img","button","label","select","input","big","tt","font"]);
+
+  // A block-aware pretty-printer: block elements get their own indented line,
+  // inline content flows, and raw elements (pre/script/style/textarea) are kept verbatim.
+  function formatHTML(src) {
+    let out = "", depth = 0, i = 0, atLineStart = true;
+    const n = src.length, stack = [];
+    const pad = () => "  ".repeat(Math.max(0, depth));
+    function newline() { if (out && !out.endsWith("\n")) out += "\n"; out += pad(); atLineStart = true; }
+    function inlineAppend(s) { if (atLineStart) s = s.replace(/^\s+/, ""); if (!s) return; out += s; atLineStart = false; }
+
+    while (i < n) {
+      if (src[i] === "<") {
+        if (src.startsWith("<!--", i)) {                 // comment
+          const e = src.indexOf("-->", i + 4), end = e < 0 ? n : e + 3;
+          newline(); out += src.slice(i, end); atLineStart = false; i = end; continue;
+        }
+        if (src[i + 1] === "!") {                         // doctype / declaration
+          let gt = src.indexOf(">", i); if (gt < 0) gt = n - 1;
+          newline(); out += src.slice(i, gt + 1); atLineStart = false; i = gt + 1; continue;
+        }
+        let gt = src.indexOf(">", i); if (gt < 0) gt = n - 1;
+        const tag = src.slice(i, gt + 1);
+        const cm = /^<\/\s*([a-zA-Z][\w:-]*)/.exec(tag);
+        const om = /^<\s*([a-zA-Z][\w:-]*)/.exec(tag);
+        if (cm) {                                         // closing tag
+          const name = cm[1].toLowerCase();
+          if (INLINE.has(name)) { inlineAppend(tag); }
+          else {
+            depth = Math.max(0, depth - 1);
+            const openLen = stack.length ? stack.pop() : -1;
+            // keep the close on the same line when the element had no block children
+            if (openLen >= 0 && out.slice(openLen).indexOf("\n") === -1) { out += tag; atLineStart = false; }
+            else { newline(); out += tag; atLineStart = false; }
+          }
+          i = gt + 1; continue;
+        }
+        if (om) {                                         // opening tag
+          const name = om[1].toLowerCase();
+          const selfClose = /\/>\s*$/.test(tag) || VOID_TAGS.has(name);
+          if (RAW_TAGS.has(name) && !selfClose) {         // emit raw content verbatim
+            newline(); out += tag; i = gt + 1;
+            const m = new RegExp("</\\s*" + name + "\\s*>", "i").exec(src.slice(i));
+            if (m) { out += src.slice(i, i + m.index) + m[0]; i += m.index + m[0].length; }
+            else { out += src.slice(i); i = n; }
+            atLineStart = false; continue;
+          }
+          if (INLINE.has(name)) { inlineAppend(tag); }
+          else { newline(); out += tag; atLineStart = false; if (!selfClose) { stack.push(out.length); depth++; } }
+          i = gt + 1; continue;
+        }
+        inlineAppend("<"); i++; continue;                 // stray '<'
+      } else {                                            // text run
+        let lt = src.indexOf("<", i); if (lt < 0) lt = n;
+        const text = src.slice(i, lt).replace(/\s+/g, " ");
+        if (!(atLineStart && /^\s*$/.test(text))) inlineAppend(text);
+        i = lt;
+      }
+    }
+    return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+
+  function doFormat() {
+    const before = code.value;
+    try {
+      code.value = formatHTML(before);
+      refreshHighlight();
+      updateCounts();
+      renderPreview();
+      markDirty(true);
+      flashStatus("Formatted");
+    } catch (e) {
+      code.value = before;
+      flashStatus("Format failed: " + e.message, true);
+    }
+  }
+
+  /* ============================================================
+     FIND & REPLACE
+     ============================================================ */
+  const findBar = $("findBar"), findInput = $("findInput"), replaceInput = $("replaceInput"), findCount = $("findCount");
+  function openFind() {
+    findBar.classList.add("open");
+    const s = code.value.substring(code.selectionStart, code.selectionEnd);
+    if (s && !s.includes("\n")) findInput.value = s;
+    findInput.focus(); findInput.select();
+    updateFindCount();
+  }
+  function closeFind() { findBar.classList.remove("open"); code.focus(); }
+
+  function findFlags() { return $("findCase").checked ? "g" : "gi"; }
+  function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+  function updateFindCount() {
+    const q = findInput.value;
+    if (!q) { findCount.textContent = ""; return; }
+    const m = code.value.match(new RegExp(escapeRe(q), findFlags()));
+    findCount.textContent = (m ? m.length : 0) + " match" + ((m && m.length === 1) ? "" : "es");
+  }
+
+  function findNext() {
+    const q = findInput.value;
+    if (!q) return;
+    const from = code.selectionEnd || 0;
+    const hay = $("findCase").checked ? code.value : code.value.toLowerCase();
+    const needle = $("findCase").checked ? q : q.toLowerCase();
+    let idx = hay.indexOf(needle, from);
+    if (idx < 0) idx = hay.indexOf(needle, 0); // wrap
+    if (idx < 0) { flashStatus("Not found", true); return; }
+    code.focus();
+    code.setSelectionRange(idx, idx + q.length);
+    const line = code.value.slice(0, idx).split("\n").length - 1;
+    code.scrollTop = Math.max(0, line * LINE_H - code.clientHeight / 2);
+    syncScroll();
+  }
+
+  function replaceOne() {
+    const q = findInput.value; if (!q) return;
+    const sel = code.value.substring(code.selectionStart, code.selectionEnd);
+    const match = $("findCase").checked ? sel === q : sel.toLowerCase() === q.toLowerCase();
+    if (match) {
+      const s = code.selectionStart;
+      code.setRangeText(replaceInput.value, code.selectionStart, code.selectionEnd, "end");
+      onCodeChanged();
+      code.setSelectionRange(s, s + replaceInput.value.length);
+    }
+    findNext();
+    updateFindCount();
+  }
+
+  function replaceAll() {
+    const q = findInput.value; if (!q) return;
+    const re = new RegExp(escapeRe(q), findFlags());
+    const n = (code.value.match(re) || []).length;
+    code.value = code.value.replace(re, replaceInput.value);
+    onCodeChanged();
+    updateFindCount();
+    flashStatus("Replaced " + n + " occurrence" + (n === 1 ? "" : "s"));
+  }
+
+  /* ============================================================
+     VIEW MODES + SPLITTER + THEME
+     ============================================================ */
+  function setView(mode) {
+    main.classList.toggle("code-only", mode === "code");
+    main.classList.toggle("preview-only", mode === "preview");
+    $("viewSplit").classList.toggle("active", mode === "split");
+    $("viewCode").classList.toggle("active", mode === "code");
+    $("viewPreview").classList.toggle("active", mode === "preview");
+  }
+  $("viewSplit").onclick   = () => setView("split");
+  $("viewCode").onclick    = () => setView("code");
+  $("viewPreview").onclick = () => setView("preview");
+
+  // Splitter drag
+  let dragging = false;
+  splitter.addEventListener("mousedown", (e) => { dragging = true; splitter.classList.add("dragging"); e.preventDefault(); });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const rect = main.getBoundingClientRect();
+    let pct = ((e.clientX - rect.left) / rect.width) * 100;
+    pct = Math.min(85, Math.max(15, pct));
+    main.style.setProperty("--split", pct + "%");
+  });
+  window.addEventListener("mouseup", () => { dragging = false; splitter.classList.remove("dragging"); });
+
+  // Theme
+  function applyTheme(light) {
+    document.documentElement.classList.toggle("light", light);
+    $("btnTheme").textContent = light ? "☀️" : "🌙";
+    try { localStorage.setItem("htmlEditorTheme", light ? "light" : "dark"); } catch (e) {}
+  }
+  $("btnTheme").onclick = () => applyTheme(!document.documentElement.classList.contains("light"));
+
+  /* ============================================================
+     DIRTY STATE + STATUS
+     ============================================================ */
+  function markDirty(d) {
+    isDirty = d;
+    dirtyFlag.classList.toggle("hidden", !d);
+    document.title = (d ? "● " : "") + fileName + " — HTML Editor";
+  }
+
+  let statusTimer = null;
+  function flashStatus(msg, isError) {
+    statusMsg.textContent = msg;
+    statusMsg.style.color = isError ? "var(--danger)" : "var(--accent-2)";
+    statusMsg.style.opacity = "1";
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { statusMsg.style.opacity = "0"; }, 2600);
+  }
+
+  /* ============================================================
+     CODE EDITOR EVENTS
+     ============================================================ */
+  function onCodeChanged() {
+    refreshHighlight();
+    updateCounts();
+    markDirty(true);
+    scheduleAutosave();
+    scheduleRender();
+  }
+
+  function onCursorMoved() { updateCursor(); updateTagMatch(); }
+
+  code.addEventListener("input", onCodeChanged);
+  code.addEventListener("scroll", syncScroll);
+  code.addEventListener("keyup", onCursorMoved);
+  code.addEventListener("click", onCursorMoved);
+  code.addEventListener("select", updateCursor);
+
+  function insertIntoCode(text, caretOffset) {
+    const s = code.selectionStart;
+    code.setRangeText(text, code.selectionStart, code.selectionEnd, "end");
+    if (caretOffset != null) code.selectionStart = code.selectionEnd = s + caretOffset;
+    onCodeChanged();
+  }
+
+  code.addEventListener("keydown", function (e) {
+    // --- Tab: Emmet expansion, else insert two spaces ---
+    if (e.key === "Tab" && !e.shiftKey) {
+      if ($("optEmmet").checked && code.selectionStart === code.selectionEnd && tryEmmetExpand()) { e.preventDefault(); return; }
+      e.preventDefault();
+      const s = code.selectionStart, en = code.selectionEnd;
+      code.setRangeText("  ", s, en, "end");
+      onCodeChanged();
+      return;
+    }
+    // --- ">" auto-closes the tag just opened ---
+    if (e.key === ">" && $("optAutoClose").checked && code.selectionStart === code.selectionEnd) {
+      const pos = code.selectionStart;
+      const before = code.value.slice(0, pos);
+      const lt = before.lastIndexOf("<");
+      if (lt >= 0) {
+        const frag = before.slice(lt);
+        const tm = /^<([a-zA-Z][\w:-]*)((?:[^<>]*))$/.exec(frag);
+        if (tm && !/\/\s*$/.test(tm[2]) && !VOID_TAGS.has(tm[1].toLowerCase()) && (tm[2].split('"').length % 2) && (tm[2].split("'").length % 2)) {
+          e.preventDefault();
+          insertIntoCode(">" + "</" + tm[1] + ">", 1);
+          return;
+        }
+      }
+    }
+    // --- Enter: keep indentation; expand when between an open and close tag ---
+    if (e.key === "Enter" && !e.shiftKey && code.selectionStart === code.selectionEnd && $("optAutoClose").checked) {
+      const pos = code.selectionStart;
+      const before = code.value.slice(0, pos), after = code.value.slice(pos);
+      const lineStart = before.lastIndexOf("\n") + 1;
+      const indent = (before.slice(lineStart).match(/^[ \t]*/) || [""])[0];
+      if (/>\s*$/.test(before) && /^\s*<\//.test(after)) {
+        e.preventDefault();
+        insertIntoCode("\n" + indent + "  " + "\n" + indent, 1 + indent.length + 2);
+        return;
+      }
+      if (indent) { e.preventDefault(); insertIntoCode("\n" + indent, 1 + indent.length); return; }
+    }
+  });
+
+  // Scan backwards to grab a full Emmet abbreviation (operators like > + * are part
+  // of it; whitespace/'<' end it — except whitespace inside {text} or [attrs]).
+  function grabAbbr(lineBefore) {
+    let i = lineBefore.length, curly = 0, sq = 0;
+    while (i > 0) {
+      const ch = lineBefore[i - 1];
+      if (ch === "}") { curly++; i--; continue; }
+      if (ch === "{") { if (curly > 0) { curly--; i--; continue; } break; }
+      if (ch === "]") { sq++; i--; continue; }
+      if (ch === "[") { if (sq > 0) { sq--; i--; continue; } break; }
+      if (curly > 0 || sq > 0) { i--; continue; }
+      if (/\s/.test(ch) || ch === "<") break;
+      i--;
+    }
+    return lineBefore.slice(i);
+  }
+
+  // Grab the abbreviation before the cursor and expand it with Emmet.
+  function tryEmmetExpand() {
+    const pos = code.selectionStart;
+    const before = code.value.slice(0, pos);
+    const lineStart = before.lastIndexOf("\n") + 1;
+    const lineBefore = before.slice(lineStart);
+    const abbr = grabAbbr(lineBefore);
+    if (!abbr) return false;
+    // only treat as Emmet if it has structure or is a known tag (avoid hijacking plain Tab)
+    if (!/[.#>+*\[\]{}]/.test(abbr) && !EMMET_TAGS.has(abbr.toLowerCase())) return false;
+    let expanded;
+    try { expanded = expandEmmet(abbr); } catch (err) { return false; }
+    if (!expanded || expanded === abbr) return false;
+    const indent = (lineBefore.match(/^[ \t]*/) || [""])[0];
+    expanded = expanded.split("\n").map((ln, idx) => (idx === 0 ? ln : indent + ln)).join("\n");
+    const start = pos - abbr.length;
+    code.setRangeText(expanded, start, pos, "end");
+    // place the caret inside the first empty element if there is one
+    const gap = expanded.indexOf("></");
+    const caret = gap >= 0 ? gap + 1 : (expanded.indexOf("</") >= 0 ? expanded.indexOf("</") : expanded.length);
+    code.selectionStart = code.selectionEnd = start + caret;
+    onCodeChanged();
+    flashStatus("Expanded: " + abbr);
+    return true;
+  }
+
+  /* ============================================================
+     GLOBAL KEYBOARD SHORTCUTS
+     ============================================================ */
+  window.addEventListener("keydown", function (e) {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveFile(); }
+    else if (mod && e.key.toLowerCase() === "o") { e.preventDefault(); openFile(); }
+    else if (mod && e.key.toLowerCase() === "f") { e.preventDefault(); openFind(); }
+    else if (mod && e.key.toLowerCase() === "n") { e.preventDefault(); newDocument(); }
+    else if (e.key === "Escape" && findBar.classList.contains("open")) { closeFind(); }
+  });
+
+  // Warn before leaving with unsaved work
+  window.addEventListener("beforeunload", function (e) {
+    if (isDirty) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  /* ============================================================
+     EMMET-STYLE ABBREVIATION EXPANDER
+     ============================================================ */
+  const EMMET_TAGS = new Set(["div","span","p","a","ul","ol","li","table","tr","td","th","thead","tbody","tfoot",
+    "h1","h2","h3","h4","h5","h6","section","article","header","footer","nav","main","aside","figure","figcaption",
+    "button","img","input","form","label","select","option","textarea","br","hr","em","strong","b","i","u","small",
+    "code","pre","blockquote","dl","dt","dd","video","audio","source","picture","iframe","style","script","link","meta"]);
+  const EMMET_DEFAULT_ATTRS = { a: [["href", ""]], img: [["src", ""], ["alt", ""]], input: [["type", "text"]],
+    link: [["rel", "stylesheet"], ["href", ""]], script: [["src", ""]], form: [["action", ""], ["method", "post"]] };
+
+  function expandEmmet(abbr) {
+    let i = 0; const s = abbr;
+    const readName = () => { const m = /^[\w$@-]+/.exec(s.slice(i)); if (!m) return ""; i += m[0].length; return m[0]; };
+    const readInt = () => { const m = /^\d+/.exec(s.slice(i)); if (!m) return 0; i += m[0].length; return parseInt(m[0], 10); };
+    const readUntil = (cl) => { let r = ""; while (i < s.length && s[i] !== cl) r += s[i++]; if (s[i] === cl) i++; return r; };
+    function parseAttrs(str, node) {
+      const re = /([\w:-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s]+)))?/g; let m;
+      while ((m = re.exec(str))) { if (!m[1]) continue; node.attrs.push([m[1], m[2] != null ? m[2] : m[3] != null ? m[3] : m[4] != null ? m[4] : ""]); }
+    }
+    function parseElement() {
+      const tm = /^[a-zA-Z][\w:-]*/.exec(s.slice(i)); let tag = ""; if (tm) { tag = tm[0]; i += tag.length; }
+      const node = { tag: tag || "div", id: "", classes: [], attrs: [], text: "", children: [], repeat: 1 };
+      let had = !!tag;
+      while (i < s.length) {
+        const ch = s[i];
+        if (ch === ".") { i++; node.classes.push(readName()); had = true; }
+        else if (ch === "#") { i++; node.id = readName(); had = true; }
+        else if (ch === "[") { i++; parseAttrs(readUntil("]"), node); had = true; }
+        else if (ch === "{") { i++; node.text = readUntil("}"); had = true; }
+        else if (ch === "*") { i++; node.repeat = readInt() || 1; }
+        else break;
+      }
+      return had ? node : null;
+    }
+    function parseNodes() {
+      const nodes = [];
+      while (i < s.length) {
+        const ch = s[i];
+        if (ch === ")") break;
+        if (ch === "+") { i++; continue; }
+        if (ch === "^") { i++; break; }
+        if (ch === ">") { i++; const last = nodes[nodes.length - 1]; const kids = parseNodes(); if (last) last.children.push(...kids); else nodes.push(...kids); continue; }
+        if (ch === "(") { i++; const inner = parseNodes(); if (s[i] === ")") i++; let rep = 1; if (s[i] === "*") { i++; rep = readInt() || 1; } nodes.push({ tag: null, classes: [], attrs: [], id: "", text: "", children: inner, repeat: rep }); continue; }
+        const el = parseElement(); if (el) nodes.push(el); else i++;
+      }
+      return nodes;
+    }
+    const tree = parseNodes();
+    const subNum = (str, idx) => str.replace(/\$+/g, (m) => String(idx).padStart(m.length, "0"));
+    function render(node, idx, depth) {
+      const pad = "  ".repeat(depth); let out = ""; const count = node.repeat || 1;
+      for (let r = 1; r <= count; r++) {
+        const n = count > 1 ? r : (idx || 1);
+        if (node.tag === null) { out += node.children.map((c) => render(c, r, depth)).join(""); continue; }
+        const tag = subNum(node.tag, n);
+        const cls = node.classes.map((c) => subNum(c, n)).filter(Boolean);
+        const id = node.id ? subNum(node.id, n) : "";
+        let attrs = "";
+        if (id) attrs += ' id="' + id + '"';
+        if (cls.length) attrs += ' class="' + cls.join(" ") + '"';
+        const seen = new Set(node.attrs.map((a) => a[0]));
+        for (const [k, v] of node.attrs) attrs += " " + k + '="' + subNum(v, n) + '"';
+        for (const [k, v] of (EMMET_DEFAULT_ATTRS[tag] || [])) if (!seen.has(k)) attrs += " " + k + '="' + v + '"';
+        const text = subNum(node.text, n);
+        if (VOID_TAGS.has(tag)) { out += pad + "<" + tag + attrs + ">\n"; continue; }
+        if (!node.children.length) { out += pad + "<" + tag + attrs + ">" + text + "</" + tag + ">\n"; }
+        else {
+          const inner = node.children.map((c) => render(c, r, depth + 1)).join("");
+          out += pad + "<" + tag + attrs + ">\n" + (text ? "  ".repeat(depth + 1) + text + "\n" : "") + inner + pad + "</" + tag + ">\n";
+        }
+      }
+      return out;
+    }
+    return tree.map((nd) => render(nd, 1, 0)).join("").replace(/\n$/, "");
+  }
+
+  /* ============================================================
+     INSERT HELPERS, BLOCKS, TEMPLATES, MERGE TAGS, TABLE BUILDER
+     ============================================================ */
+  function insertSnippet(snippet) {
+    code.focus();
+    const pos = code.selectionStart;
+    const pre = (pos > 0 && code.value[pos - 1] !== "\n") ? "\n" : "";
+    insertIntoCode(pre + snippet + "\n");
+    renderPreview();
+  }
+
+  const BLOCKS = {
+    button: `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0;">
+  <tr>
+    <td align="center" bgcolor="#1e66f5" style="border-radius:6px;">
+      <a href="https://example.com" style="display:inline-block;padding:12px 28px;font-family:Arial,sans-serif;font-size:16px;color:#ffffff;text-decoration:none;border-radius:6px;">Click here</a>
+    </td>
+  </tr>
+</table>`,
+    cols2: `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;">
+  <tr>
+    <td width="50%" valign="top" style="padding:10px;font-family:Arial,sans-serif;font-size:15px;line-height:1.5;">
+      <h3 style="margin:0 0 8px;">Column one</h3>
+      <p style="margin:0;">Replace with your content.</p>
+    </td>
+    <td width="50%" valign="top" style="padding:10px;font-family:Arial,sans-serif;font-size:15px;line-height:1.5;">
+      <h3 style="margin:0 0 8px;">Column two</h3>
+      <p style="margin:0;">Replace with your content.</p>
+    </td>
+  </tr>
+</table>`,
+    cols3: `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;">
+  <tr>
+    <td width="33%" valign="top" style="padding:10px;font-family:Arial,sans-serif;font-size:14px;line-height:1.5;"><h4 style="margin:0 0 6px;">One</h4><p style="margin:0;">Text.</p></td>
+    <td width="33%" valign="top" style="padding:10px;font-family:Arial,sans-serif;font-size:14px;line-height:1.5;"><h4 style="margin:0 0 6px;">Two</h4><p style="margin:0;">Text.</p></td>
+    <td width="33%" valign="top" style="padding:10px;font-family:Arial,sans-serif;font-size:14px;line-height:1.5;"><h4 style="margin:0 0 6px;">Three</h4><p style="margin:0;">Text.</p></td>
+  </tr>
+</table>`,
+    hero: `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;">
+  <tr><td><img src="https://placehold.co/600x240" alt="Hero image" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>
+  <tr><td style="padding:16px;font-family:Arial,sans-serif;text-align:center;">
+    <h1 style="margin:0 0 8px;">Big headline</h1>
+    <p style="margin:0;color:#555;">Supporting subtitle text goes here.</p>
+  </td></tr>
+</table>`,
+    imgtext: `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;">
+  <tr>
+    <td width="180" valign="top" style="padding:10px;"><img src="https://placehold.co/160" alt="" width="160" style="display:block;width:100%;height:auto;border:0;"></td>
+    <td valign="top" style="padding:10px;font-family:Arial,sans-serif;font-size:15px;line-height:1.5;">
+      <h3 style="margin:0 0 8px;">Title</h3>
+      <p style="margin:0;">Your descriptive text next to the image.</p>
+    </td>
+  </tr>
+</table>`,
+    heading: `<h2 style="font-family:Arial,sans-serif;color:#222;margin:16px 0 8px;">Section heading</h2>
+<p style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#444;margin:0 0 16px;">Paragraph text. Replace with your own copy.</p>`,
+    divider: `<hr style="border:0;border-top:1px solid #e0e0e0;margin:20px 0;">`,
+    spacer: `<div style="height:24px;line-height:24px;font-size:0;">&nbsp;</div>`,
+    social: `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;">
+  <tr><td align="center" style="padding:20px;font-family:Arial,sans-serif;font-size:13px;color:#888;">
+    <p style="margin:0 0 8px;">
+      <a href="#" style="color:#1e66f5;text-decoration:none;margin:0 6px;">Twitter</a> ·
+      <a href="#" style="color:#1e66f5;text-decoration:none;margin:0 6px;">Facebook</a> ·
+      <a href="#" style="color:#1e66f5;text-decoration:none;margin:0 6px;">Instagram</a>
+    </p>
+    <p style="margin:0;">You are receiving this because you signed up.<br>
+      <a href="{{unsubscribe_url}}" style="color:#888;">Unsubscribe</a></p>
+  </td></tr>
+</table>`,
+  };
+
+  const TEMPLATES = {
+    blank: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Untitled</title>
+</head>
+<body>
+
+</body>
+</html>`,
+    basic: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document</title>
+  <style>
+    body { font-family: system-ui, sans-serif; line-height: 1.6; margin: 2rem; color: #222; }
+  </style>
+</head>
+<body>
+  <h1>Hello</h1>
+  <p>Start writing here.</p>
+</body>
+</html>`,
+    newsletter: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Newsletter</title>
+  <style>
+    body { margin: 0; padding: 0; background: #f2f4f6; }
+    .wrap { width: 100%; background: #f2f4f6; padding: 24px 0; }
+    .container { width: 600px; max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px; overflow: hidden; }
+    @media (max-width: 620px) { .container { width: 100% !important; border-radius: 0 !important; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <table role="presentation" class="container" cellpadding="0" cellspacing="0" border="0" align="center">
+      <tr>
+        <td style="background:#1e66f5;padding:24px;text-align:center;font-family:Arial,sans-serif;color:#fff;">
+          <h1 style="margin:0;font-size:22px;">Your Brand</h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px;font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#333;">
+          <h2 style="margin:0 0 12px;">Hi {{first_name}}, welcome! 👋</h2>
+          <p style="margin:0 0 16px;">This is your newsletter body. Replace this text, and use the <strong>Blocks</strong> menu to add buttons, columns, and images. When you are done, click <strong>Inline CSS</strong> before sending.</p>
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0;">
+            <tr><td align="center" bgcolor="#1e66f5" style="border-radius:6px;">
+              <a href="https://example.com" style="display:inline-block;padding:12px 28px;font-size:16px;color:#fff;text-decoration:none;">Read more</a>
+            </td></tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:20px;background:#f7f9fc;text-align:center;font-family:Arial,sans-serif;font-size:13px;color:#888;">
+          <p style="margin:0 0 6px;">123 Street, City, Country</p>
+          <p style="margin:0;"><a href="{{unsubscribe_url}}" style="color:#888;">Unsubscribe</a></p>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`,
+    landing: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Landing</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; margin: 0; color: #1a1a2e; }
+    .hero { background: linear-gradient(135deg,#1e66f5,#7048e8); color: #fff; text-align: center; padding: 80px 20px; }
+    .hero h1 { font-size: 2.6rem; margin: 0 0 12px; }
+    .hero p { font-size: 1.2rem; opacity: .9; margin: 0 0 24px; }
+    .btn { display: inline-block; background: #fff; color: #1e66f5; padding: 14px 32px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+    .features { display: flex; gap: 24px; max-width: 960px; margin: 60px auto; padding: 0 20px; flex-wrap: wrap; }
+    .card { flex: 1; min-width: 240px; border: 1px solid #eee; border-radius: 12px; padding: 24px; }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <h1>Build something great</h1>
+    <p>A short, punchy value proposition goes here.</p>
+    <a class="btn" href="#">Get started</a>
+  </section>
+  <section class="features">
+    <div class="card"><h3>Fast</h3><p>Describe a benefit.</p></div>
+    <div class="card"><h3>Simple</h3><p>Describe a benefit.</p></div>
+    <div class="card"><h3>Reliable</h3><p>Describe a benefit.</p></div>
+  </section>
+</body>
+</html>`,
+    article: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Article title</title>
+  <style>
+    body { font-family: Georgia, serif; line-height: 1.75; color: #222; max-width: 720px; margin: 40px auto; padding: 0 20px; }
+    h1 { font-family: system-ui, sans-serif; font-size: 2.2rem; }
+    .meta { color: #888; font-family: system-ui, sans-serif; font-size: .9rem; margin-bottom: 32px; }
+    img { max-width: 100%; border-radius: 8px; }
+    blockquote { border-left: 4px solid #1e66f5; margin: 24px 0; padding: 8px 20px; color: #555; }
+  </style>
+</head>
+<body>
+  <h1>Your article title</h1>
+  <div class="meta">By Author · {{current_date}}</div>
+  <p>Opening paragraph that draws the reader in...</p>
+  <h2>A section</h2>
+  <p>More content...</p>
+  <blockquote>A pull quote to highlight something important.</blockquote>
+</body>
+</html>`,
+  };
+
+  const SAMPLE_DATA = { first_name: "Alex", last_name: "Morgan", email: "alex@example.com",
+    company: "Acme Inc.", unsubscribe_url: "https://example.com/unsubscribe", current_date: new Date().toLocaleDateString() };
+  function substituteMergeTags(html) { return html.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (m, k) => (SAMPLE_DATA[k] != null ? SAMPLE_DATA[k] : m)); }
+
+  function buildTable(rows, cols, head, border, full) {
+    const bd = ' style="border-collapse:collapse;"' + (border ? ' border="1"' : "");
+    const w = full ? ' width="100%"' : "";
+    const cs = border ? ' style="border:1px solid #ccc;padding:8px;"' : ' style="padding:8px;"';
+    let out = '<table role="presentation" cellpadding="0" cellspacing="0"' + bd + w + ">\n";
+    if (head) { out += "  <thead>\n    <tr>\n"; for (let c = 0; c < cols; c++) out += "      <th" + cs + ">Header " + (c + 1) + "</th>\n"; out += "    </tr>\n  </thead>\n"; }
+    out += "  <tbody>\n";
+    for (let r = 0; r < rows; r++) { out += "    <tr>\n"; for (let c = 0; c < cols; c++) out += "      <td" + cs + ">Cell</td>\n"; out += "    </tr>\n"; }
+    return out + "  </tbody>\n</table>";
+  }
+
+  function openTableBuilder() {
+    const form = document.createElement("div");
+    form.innerHTML =
+      '<div class="field"><label class="f">Rows</label><input type="number" id="tbRows" value="3" min="1" max="50"></div>' +
+      '<div class="field"><label class="f">Columns</label><input type="number" id="tbCols" value="3" min="1" max="20"></div>' +
+      '<div class="field"><label class="f">Header row</label><input type="checkbox" id="tbHead" checked></div>' +
+      '<div class="field"><label class="f">Borders</label><input type="checkbox" id="tbBorder" checked></div>' +
+      '<div class="field"><label class="f">Full width</label><input type="checkbox" id="tbWidth" checked></div>' +
+      '<div class="field"><button class="primary" id="tbInsert">Insert table</button></div>';
+    openModal("Insert table", form);
+    $("tbInsert").onclick = () => {
+      const html = buildTable(Math.max(1, +$("tbRows").value || 1), Math.max(1, +$("tbCols").value || 1),
+        $("tbHead").checked, $("tbBorder").checked, $("tbWidth").checked);
+      closeModal(); insertSnippet(html); flashStatus("Inserted table");
+    };
+  }
+
+  /* ============================================================
+     CSS INLINER  (for email)
+     ============================================================ */
+  function cssSpecificity(sel) {
+    const ids = (sel.match(/#[\w-]+/g) || []).length;
+    const cls = (sel.match(/\.[\w-]+|\[[^\]]+\]/g) || []).length;
+    const els = (sel.replace(/[#.][\w-]+|\[[^\]]+\]/g, " ").match(/[a-z][\w-]*/gi) || []).length;
+    return ids * 10000 + cls * 100 + els;
+  }
+  function parseCssRules(css) {
+    css = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const rules = []; let order = 0, m;
+    const re = /([^{}]+)\{([^}]*)\}/g;
+    while ((m = re.exec(css))) {
+      const sels = m[1].trim(); if (sels.startsWith("@")) continue;
+      const decls = m[2].trim();
+      for (const sel of sels.split(",")) {
+        const s = sel.trim();
+        if (!s || /::?[a-z-]+(\(|$|\s|,)/i.test(s)) continue; // skip pseudo
+        rules.push({ sel: s, spec: cssSpecificity(s), decls, order: order++ });
+      }
+    }
+    return rules;
+  }
+  function parseDeclarations(str) {
+    const out = [];
+    for (const part of str.split(";")) { const idx = part.indexOf(":"); if (idx < 0) continue;
+      const p = part.slice(0, idx).trim().toLowerCase(), v = part.slice(idx + 1).trim();
+      if (p && v) out.push([p, v]); }
+    return out;
+  }
+  function inlineCssAction() {
+    try {
+      const full = detectFullDoc(code.value);
+      const doc = new DOMParser().parseFromString(code.value, "text/html");
+      const rules = [];
+      doc.querySelectorAll("style").forEach((st) => parseCssRules(st.textContent).forEach((r) => rules.push(r)));
+      if (!rules.length) { flashStatus("No inlinable CSS rules found", true); return; }
+      rules.sort((a, b) => a.spec - b.spec || a.order - b.order);
+      const targets = new Map();
+      for (const rule of rules) {
+        let els; try { els = doc.querySelectorAll(rule.sel); } catch (e) { continue; }
+        const decls = parseDeclarations(rule.decls);
+        els.forEach((el) => {
+          let t = targets.get(el); if (!t) { t = { v: new Map(), s: {} }; targets.set(el, t); }
+          for (const [p, val] of decls) if (t.s[p] == null || t.s[p] <= rule.spec) { t.v.set(p, val); t.s[p] = rule.spec; }
+        });
+      }
+      targets.forEach((t, el) => {
+        for (const [p, v] of parseDeclarations(el.getAttribute("style") || "")) t.v.set(p, v);
+        const str = Array.from(t.v.entries()).map(([p, v]) => p + ": " + v).join("; ");
+        el.setAttribute("style", str + (str ? ";" : ""));
+      });
+      const out = full ? "<!DOCTYPE html>\n" + doc.documentElement.outerHTML : doc.body.innerHTML;
+      code.value = out; onCodeChanged(); renderPreview();
+      flashStatus("Inlined CSS into " + targets.size + " element" + (targets.size === 1 ? "" : "s"));
+    } catch (e) { flashStatus("Inline failed: " + e.message, true); }
+  }
+
+  /* ============================================================
+     MINIFY
+     ============================================================ */
+  function minifyHTML(src) {
+    let out = "", i = 0; const n = src.length;
+    while (i < n) {
+      if (src[i] === "<") {
+        if (src.startsWith("<!--", i)) { const e = src.indexOf("-->", i + 4), end = e < 0 ? n : e + 3;
+          const c = src.slice(i, end); if (/<!--\s*\[if/i.test(c)) out += c; i = end; continue; }
+        let gt = src.indexOf(">", i); if (gt < 0) gt = n - 1;
+        const tag = src.slice(i, gt + 1);
+        const om = /^<\s*([a-zA-Z][\w:-]*)/.exec(tag);
+        out += tag.replace(/\s+/g, " ").replace(/\s+>/, ">").replace(/\s+\/>/, "/>");
+        i = gt + 1;
+        if (om && RAW_TAGS.has(om[1].toLowerCase()) && !/\/>\s*$/.test(tag)) {
+          const name = om[1].toLowerCase();
+          const m = new RegExp("</\\s*" + name + "\\s*>", "i").exec(src.slice(i));
+          if (m) { out += src.slice(i, i + m.index) + m[0]; i += m.index + m[0].length; } else { out += src.slice(i); i = n; }
+        }
+      } else { let lt = src.indexOf("<", i); if (lt < 0) lt = n; out += src.slice(i, lt).replace(/\s+/g, " "); i = lt; }
+    }
+    return out.replace(/>\s+</g, "><").trim();
+  }
+
+  /* ============================================================
+     VALIDATION + LINK/ALT CHECK
+     ============================================================ */
+  const OPTIONAL_CLOSE = new Set(["li","p","td","th","tr","thead","tbody","tfoot","option","dt","dd","colgroup","caption","html","head","body"]);
+  function validateHTML(src) {
+    const issues = [], stack = [];
+    const re = /<!--[\s\S]*?-->|<!DOCTYPE[^>]*>|<\/?([a-zA-Z][\w:-]*)[^>]*?(\/?)>/gi; let m;
+    const lineOf = (idx) => src.slice(0, idx).split("\n").length;
+    while ((m = re.exec(src))) {
+      const whole = m[0];
+      if (whole.startsWith("<!--") || /^<!DOCTYPE/i.test(whole)) continue;
+      const name = (m[1] || "").toLowerCase(); if (!name) continue;
+      const isClose = whole[1] === "/", selfClose = m[2] === "/" || VOID_TAGS.has(name);
+      if (isClose) {
+        let at = -1; for (let k = stack.length - 1; k >= 0; k--) if (stack[k].name === name) { at = k; break; }
+        if (at < 0) issues.push({ line: lineOf(m.index), msg: "Stray </" + name + "> with no matching opener", severity: "err" });
+        else { for (let k = stack.length - 1; k > at; k--) if (!OPTIONAL_CLOSE.has(stack[k].name)) issues.push({ line: stack[k].line, msg: "<" + stack[k].name + "> is never closed (before </" + name + ">)", severity: "err" }); stack.length = at; }
+      } else if (!selfClose) stack.push({ name, line: lineOf(m.index) });
+    }
+    for (const u of stack) if (!OPTIONAL_CLOSE.has(u.name)) issues.push({ line: u.line, msg: "<" + u.name + "> is never closed", severity: "err" });
+    return issues;
+  }
+  function checkLinksAndAlt(src) {
+    const doc = new DOMParser().parseFromString(src, "text/html");
+    const issues = [];
+    doc.querySelectorAll("a").forEach((a) => {
+      const href = (a.getAttribute("href") || "").trim();
+      if (href === "" || href === "#") issues.push({ msg: 'Empty/placeholder link: "' + (a.textContent || "").trim().slice(0, 40) + '"', severity: "warn" });
+      else if (/^javascript:/i.test(href)) issues.push({ msg: "javascript: link — usually stripped by email clients", severity: "warn" });
+    });
+    doc.querySelectorAll("img").forEach((img) => {
+      if (!img.hasAttribute("alt")) issues.push({ msg: "Image missing alt: " + (img.getAttribute("src") || "(no src)").slice(0, 50), severity: "warn" });
+    });
+    return issues;
+  }
+
+  /* ============================================================
+     MODAL + ISSUE LIST + GOTO LINE
+     ============================================================ */
+  function openModal(title, body) { $("modalTitle").textContent = title; const b = $("modalBody"); b.innerHTML = ""; if (typeof body === "string") b.innerHTML = body; else b.appendChild(body); $("modal").classList.add("open"); }
+  function closeModal() { $("modal").classList.remove("open"); }
+  $("modalClose").onclick = closeModal;
+  $("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeModal(); });
+
+  function showIssues(title, issues) {
+    const wrap = document.createElement("div");
+    if (!issues.length) { const ok = document.createElement("div"); ok.className = "issue ok"; ok.textContent = "✓ No problems found."; wrap.appendChild(ok); openModal(title, wrap); return; }
+    issues.forEach((it) => {
+      const b = document.createElement("button");
+      b.className = "issue " + (it.severity === "err" ? "err-i" : "warn-i");
+      if (it.line) { const ln = document.createElement("span"); ln.className = "ln"; ln.textContent = "L" + it.line; b.appendChild(ln); }
+      b.appendChild(document.createTextNode(it.msg));
+      if (it.line) b.onclick = () => { closeModal(); gotoLine(it.line); };
+      wrap.appendChild(b);
+    });
+    openModal(title, wrap);
+  }
+  function gotoLine(line) {
+    const lines = code.value.split("\n"); let pos = 0;
+    for (let i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i].length + 1;
+    code.focus(); code.setSelectionRange(pos, pos + (lines[line - 1] ? lines[line - 1].length : 0));
+    code.scrollTop = Math.max(0, (line - 1) * LINE_H - code.clientHeight / 2); syncScroll(); onCursorMoved();
+  }
+
+  /* ============================================================
+     AUTOSAVE + RESTORE
+     ============================================================ */
+  const AUTOSAVE_KEY = "htmlEditorAutosave";
+  let autosaveTimer = null;
+  function scheduleAutosave() {
+    const opt = $("optAutosave"); if (!opt || !opt.checked) return;
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => { try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ name: fileName, content: code.value, ts: Date.now() })); } catch (e) {} }, 800);
+  }
+  function checkRestore() {
+    let saved; try { saved = JSON.parse(localStorage.getItem(AUTOSAVE_KEY) || "null"); } catch (e) { saved = null; }
+    if (saved && saved.content && saved.content !== DEFAULT_DOC && saved.content !== code.value) {
+      const when = new Date(saved.ts || Date.now()).toLocaleString();
+      $("restoreText").textContent = 'Unsaved work from ' + when + ' ("' + (saved.name || "untitled") + '") was found.';
+      $("restoreBar").classList.add("open");
+      $("restoreYes").onclick = () => { fileHandle = null; loadContent(saved.content, saved.name || "untitled.html"); markDirty(true); $("restoreBar").classList.remove("open"); };
+      $("restoreNo").onclick = () => { $("restoreBar").classList.remove("open"); };
+    }
+  }
+
+  /* ============================================================
+     PREVIEW WIDTH + DARK BACKDROP
+     ============================================================ */
+  const previewStage = $("previewStage");
+  document.querySelectorAll(".pv-controls button").forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll(".pv-controls button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const w = +btn.dataset.w;
+      if (w) { previewStage.classList.add("constrained"); previewStage.style.setProperty("--pv-w", w + "px"); }
+      else previewStage.classList.remove("constrained");
+    };
+  });
+  $("pvDark").onclick = () => { previewStage.classList.toggle("dark"); $("pvDark").classList.toggle("active"); };
+
+  /* ============================================================
+     WIRE UP NEW TOOLS
+     ============================================================ */
+  $("templateSel").addEventListener("change", function () {
+    const t = TEMPLATES[this.value];
+    if (t != null) {
+      if (!isDirty || confirm("Replace the current document with this template? Unsaved changes will be lost.")) {
+        fileHandle = null; loadContent(t, this.value === "newsletter" ? "newsletter.html" : this.value + ".html"); markDirty(true);
+      }
+    }
+    this.selectedIndex = 0;
+  });
+  $("blockSelInsert").addEventListener("change", function () { const b = BLOCKS[this.value]; if (b) { insertSnippet(b); flashStatus("Inserted block"); } this.selectedIndex = 0; });
+  $("mergeSel").addEventListener("change", function () { if (this.value) { code.focus(); insertIntoCode("{{" + this.value + "}}"); renderPreview(); } this.selectedIndex = 0; });
+  $("mergePreview").addEventListener("change", function () { $("editHint") && null; renderPreview(); flashStatus(this.checked ? "Showing sample data (preview is read-only)" : "Editing mode"); });
+  $("btnTable").onclick = openTableBuilder;
+  $("btnInline").onclick = inlineCssAction;
+  $("btnMinify").onclick = () => { try { code.value = minifyHTML(code.value); onCodeChanged(); renderPreview(); flashStatus("Minified"); } catch (e) { flashStatus("Minify failed: " + e.message, true); } };
+  $("btnValidate").onclick = () => showIssues("Validation", validateHTML(code.value));
+  $("btnCheckLinks").onclick = () => { try { showIssues("Links & alt text", checkLinksAndAlt(code.value)); } catch (e) { flashStatus("Check failed: " + e.message, true); } };
+
+  $("btnEmbedImg").onclick = () => $("imgInput").click();
+  $("imgInput").addEventListener("change", function (e) {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { insertSnippet('<img src="' + r.result + '" alt="' + f.name.replace(/\.[^.]+$/, "") + '" style="max-width:100%;height:auto;">'); flashStatus("Embedded " + f.name); };
+    r.readAsDataURL(f); e.target.value = "";
+  });
+
+  /* ============================================================
+     WIRE UP BUTTONS
+     ============================================================ */
+  $("btnNew").onclick      = newDocument;
+  $("btnOpen").onclick     = openFile;
+  $("btnSave").onclick     = saveFile;
+  $("btnSaveAs").onclick   = saveAs;
+  $("btnDownload").onclick = downloadFile;
+  $("btnFormat").onclick   = doFormat;
+  $("btnFind").onclick     = openFind;
+  $("findNext").onclick    = findNext;
+  $("replaceOne").onclick  = replaceOne;
+  $("replaceAll").onclick  = replaceAll;
+  $("findClose").onclick   = closeFind;
+  findInput.addEventListener("input", updateFindCount);
+  findInput.addEventListener("keydown", (e) => { if (e.key === "Enter") findNext(); });
+  replaceInput.addEventListener("keydown", (e) => { if (e.key === "Enter") replaceOne(); });
+
+  /* ============================================================
+     INITIALISE
+     ============================================================ */
+  try {
+    const saved = localStorage.getItem("htmlEditorTheme");
+    if (saved === "light") applyTheme(true);
+  } catch (e) {}
+
+  // Drag & drop: HTML file opens it; image file embeds it as base64 at the cursor
+  window.addEventListener("dragover", (e) => { e.preventDefault(); });
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    if (file.type && file.type.startsWith("image/")) {
+      reader.onload = () => { insertSnippet('<img src="' + reader.result + '" alt="' + file.name.replace(/\.[^.]+$/, "") + '" style="max-width:100%;height:auto;">'); flashStatus("Embedded " + file.name); };
+      reader.readAsDataURL(file);
+    } else {
+      reader.onload = () => { fileHandle = null; loadContent(reader.result, file.name); };
+      reader.readAsText(file);
+    }
+  });
+
+  code.value = DEFAULT_DOC;
+  refreshHighlight();
+  updateCounts();
+  updateCursor();
+  renderPreview();
+  markDirty(false);
+  checkRestore();
+  flashStatus("Ready — Open a file or start typing");
+})();
+</script>
+</body>
+</html>
